@@ -1,0 +1,1371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="icon.svg"><title>GEOSTRAIN Infinite | Project Manager</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/OBJLoader.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/lucide/0.263.0/lucide.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;700&display=swap');
+        @import url('https://fonts.googleapis.com/css2?family=Anton&display=swap');
+
+        :root {
+            /* Cyber Desert Light Palette */
+            --terra-bg-radial: radial-gradient(circle at center, #fdfbf7 0%, #f3eacb 100%);
+            --terra-bg-solid: #f3eacb;
+            
+            --terra-panel: rgba(255, 255, 255, 0.4);
+            --terra-border: #78350f; /* Copper */
+            
+            --terra-text-main: #451a03; /* Deep Bronze */
+            --terra-text-muted: #92400e; 
+            
+            /* Discipline Colors */
+            --color-survey: #059669;   /* Emerald */
+            --color-design: #0284c7;   /* Blue */
+            --color-analysis: #be123c; /* Red */
+            --color-immersive: #7c3aed; /* Violet for XR */
+            
+            --ws-accent: var(--color-survey);
+        }
+
+        body, html { 
+            margin: 0; padding: 0; overflow: hidden; height: 100%; 
+            background: var(--terra-bg-radial);
+            font-family: 'Inter', sans-serif; 
+            color: var(--terra-text-main); 
+            -webkit-font-smoothing: antialiased;
+            transition: background-color 0.8s ease;
+        }
+
+        /* --- Workspace & Panel Styling --- */
+        .glass-panel { 
+            background: rgba(255, 255, 255, 0.6); 
+            backdrop-filter: blur(12px); 
+            border: 1px solid rgba(120, 53, 15, 0.2);
+            box-shadow: 0 4px 20px rgba(120, 53, 15, 0.05);
+            pointer-events: auto;
+            transition: all 0.3s ease;
+        }
+        
+        .panel-active-outline {
+            border-color: var(--ws-accent) !important;
+            box-shadow: 0 0 0 1px var(--ws-accent), 0 10px 25px -5px rgba(0,0,0,0.1);
+        }
+
+        .text-accent { color: var(--ws-accent); transition: color 0.4s ease; }
+        .bg-accent { background-color: var(--ws-accent); transition: background-color 0.4s ease; }
+
+        .ui-overlay { pointer-events: none; }
+        .ui-layout-col { pointer-events: none; }
+        button, input, select, .bim-node, .database-item { pointer-events: auto; }
+
+        .workspace-btn { 
+            @apply px-4 py-3 text-[9px] font-black uppercase tracking-[0.15em] transition-all border-b-2 border-transparent text-stone-500 hover:text-stone-800 flex items-center gap-2; 
+            pointer-events: auto;
+        }
+        .workspace-btn.active { 
+            @apply text-stone-900 bg-white/60 rounded-t-xl shadow-sm; 
+            border-bottom-color: var(--ws-accent); 
+        }
+        .workspace-btn.active i { color: var(--ws-accent); }
+
+        .control-btn { 
+            @apply p-3 rounded-2xl bg-white/80 border border-stone-300 hover:border-stone-500 hover:shadow-lg transition-all duration-300 text-stone-600 active:scale-90 flex items-center justify-center; 
+        }
+        .control-btn.active { 
+            background: var(--ws-accent) !important; 
+            color: #fff !important; 
+            border-color: var(--ws-accent); 
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        }
+
+        .ingest-btn { 
+            @apply flex items-center gap-3 text-white font-bold pl-4 pr-6 py-2.5 rounded-2xl transition-all shadow-lg active:scale-95; 
+            background: var(--ws-accent); 
+            box-shadow: 0 4px 15px -3px var(--ws-accent);
+        }
+        
+        .custom-scrollbar::-webkit-scrollbar { width: 4px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #a8a29e; border-radius: 10px; }
+        
+        .bim-node { 
+            @apply transition-all duration-200 border-l-2 border-transparent rounded-r-xl mb-1 cursor-pointer bg-white/40 p-3 flex items-center justify-between text-stone-700; 
+        }
+        .bim-node:hover { @apply bg-white/70; }
+        .bim-node.selected { 
+            @apply bg-white shadow-md border-l-4; 
+            border-left-color: var(--ws-accent); 
+        }
+
+        .layer-header {
+            @apply flex items-center justify-between p-2 mt-2 bg-stone-200/50 rounded-lg text-[9px] font-black uppercase tracking-widest text-stone-600 cursor-pointer hover:bg-stone-200;
+        }
+
+        .database-item { @apply p-3 border-b border-stone-300 hover:bg-stone-100/50 transition-colors cursor-help; }
+
+        /* Project Data Input Styling */
+        .data-input {
+            @apply w-full bg-transparent border-b border-stone-300 text-[10px] font-mono text-stone-800 focus:outline-none focus:border-stone-600 py-1 transition-colors;
+        }
+        .data-label {
+            @apply text-[8px] font-black uppercase text-stone-400 tracking-widest mb-1 block;
+        }
+
+        /* --- 2D Reference Loading Screen Styles --- */
+        #loader-overlay {
+            position: fixed; inset: 0; z-index: 1000;
+            background: #fcf9f2; /* Cream Base */
+            background-image: radial-gradient(#d6c09b 1px, transparent 1px);
+            background-size: 40px 40px;
+            color: #451a03;
+            display: grid; 
+            grid-template-rows: auto 1fr auto;
+            pointer-events: auto;
+            padding: 3rem;
+            transition: opacity 0.8s ease;
+        }
+
+        .loader-header { display: flex; justify-between; align-items: flex-start; width: 100%; }
+        
+        .terra-logo-block h1 { font-family: 'Anton', sans-serif; letter-spacing: 0.05em; font-size: 3.5rem; line-height: 0.9; color: #451a03; }
+        .terra-logo-block h1 span { color: #d97706; }
+        
+        .color-bars { display: flex; gap: 4px; margin-left: 1rem; height: 2rem; align-items: center; }
+        .bar { width: 12px; height: 100%; transform: skewX(-15deg); }
+
+        .loader-main { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 2rem; align-items: center; width: 100%; height: 100%; padding: 2rem 0; }
+        
+        /* Left: Manual Box */
+        .manual-box {
+            border: 2px solid #78350f;
+            border-radius: 1rem;
+            height: 100%;
+            padding: 1.5rem;
+            display: flex; flex-direction: column;
+            background: rgba(255,255,255,0.4);
+            box-shadow: 5px 5px 0px rgba(120, 53, 15, 0.1);
+        }
+
+        /* Center: 2D Framework Animation */
+        .framework-visual {
+            position: relative;
+            width: 100%; height: 100%;
+            max-height: 400px;
+            display: flex; justify-content: center; align-items: center;
+        }
+        
+        .schematic-grid {
+            width: 200px; height: 350px;
+            border: 1px solid rgba(120, 53, 15, 0.3);
+            position: relative;
+        }
+        .schematic-grid::before { content:''; position: absolute; inset:0; background: linear-gradient(90deg, transparent 49%, rgba(120, 53, 15, 0.2) 50%, transparent 51%); }
+        .schematic-grid::after { content:''; position: absolute; inset:0; background: linear-gradient(transparent 49%, rgba(120, 53, 15, 0.2) 50%, transparent 51%); }
+
+        .scan-beam {
+            position: absolute; left: -10%; right: -10%; height: 2px;
+            background: #059669;
+            box-shadow: 0 0 15px #059669;
+            animation: scan-updown 3s ease-in-out infinite alternate;
+        }
+        @keyframes scan-updown { 0% { top: 10%; } 100% { top: 90%; } }
+
+        /* Right: Links */
+        .link-cluster { display: flex; flex-direction: column; gap: 1.5rem; justify-content: center; }
+        .workspace-link {
+            display: flex; align-items: center; gap: 1rem;
+            cursor: pointer; transition: transform 0.2s;
+        }
+        .workspace-link:hover { transform: translateX(10px); }
+        .diamond-icon { width: 24px; height: 24px; transform: rotate(45deg); flex-shrink: 0; }
+        .link-pill {
+            border: 2px solid #78350f;
+            border-radius: 9999px;
+            padding: 0.5rem 1.5rem;
+            font-family: 'Anton', sans-serif;
+            text-transform: uppercase;
+            color: #451a03;
+            background: rgba(255,255,255,0.6);
+            letter-spacing: 0.1em;
+            font-size: 1rem;
+        }
+        
+        .loader-footer { display: flex; justify-content: space-between; align-items: flex-end; width: 100%; }
+
+        .enter-btn-main {
+            background: #78350f; color: #fffefb;
+            padding: 1rem 3rem;
+            border-radius: 9999px;
+            font-family: 'JetBrains Mono', monospace;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.2em;
+            font-size: 0.8rem;
+            transition: all 0.3s;
+            box-shadow: 0 4px 15px rgba(120, 53, 15, 0.3);
+        }
+        .enter-btn-main:hover { background: #451a03; transform: translateY(-2px); }
+
+        /* Workspace Scan Line */
+        .scan-line { 
+            position: absolute; width: 100%; height: 2px; left: 0; 
+            background: linear-gradient(90deg, transparent, var(--ws-accent), transparent); 
+            box-shadow: 0 0 30px var(--ws-accent); 
+            opacity: 0; z-index: 50; pointer-events: none; 
+        }
+        .scan-active { animation: scan-move 4s cubic-bezier(0.4, 0, 0.2, 1) infinite; opacity: 1; }
+        @keyframes scan-move { 0% { top: 0%; } 50% { top: 100%; } 100% { top: 0%; } }
+
+        .hud-stat { @apply p-4 bg-white/60 rounded-3xl border border-stone-200 backdrop-blur-md; }
+        
+        #drop-zone-overlay {
+            background: rgba(255,255,255, 0.6);
+            backdrop-filter: blur(6px);
+            z-index: 900;
+            border: 2px dashed var(--ws-accent);
+        }
+
+        /* 2D Table Styles */
+        .calc-table { width: 100%; border-collapse: collapse; font-size: 10px; }
+        .calc-table th { text-align: left; padding: 8px; border-bottom: 2px solid rgba(120, 53, 15, 0.1); color: var(--terra-text-muted); font-weight: 800; text-transform: uppercase; }
+        .calc-table td { padding: 8px; border-bottom: 1px solid rgba(120, 53, 15, 0.05); font-family: 'JetBrains Mono', monospace; }
+        .calc-input { background: rgba(255,255,255,0.5); border: 1px solid rgba(0,0,0,0.1); padding: 4px; border-radius: 4px; width: 100%; font-family: 'JetBrains Mono', monospace; }
+
+        /* Custom VR Button Styling Override */
+        #VRButton {
+            background: #78350f !important;
+            border: 2px solid #fff !important;
+            border-radius: 999px !important;
+            font-family: 'Anton', sans-serif !important;
+            letter-spacing: 0.2em !important;
+            font-size: 12px !important;
+            bottom: 20px !important;
+            opacity: 0.9 !important;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.2) !important;
+        }
+
+        /* AI Feed Log */
+        .ai-log-item {
+            @apply border-l-2 border-stone-300 pl-2 py-1 text-[9px] font-mono mb-2 opacity-80 transition-all;
+        }
+        .ai-log-item.risk-high { border-color: #ef4444; color: #991b1b; background: rgba(254, 226, 226, 0.5); }
+        .ai-log-item.risk-med { border-color: #f59e0b; color: #92400e; }
+        .ai-log-item.scan-ok { border-color: #10b981; color: #065f46; }
+
+    </style>
+</head>
+<body>
+
+    <!-- REFERENCE-MATCHED LOADING SCREEN -->
+    <div id="loader-overlay">
+        <!-- Header -->
+        <div class="loader-header">
+            <div class="terra-logo-block">
+                <div class="text-[9px] font-bold text-stone-500 uppercase tracking-[0.4em] mb-1">Geology Survey | BIM | AI Simulation</div>
+                <div class="flex items-end">
+                    <h1>TERRA SCAN</h1>
+                    <div class="color-bars mb-3">
+                        <div class="bar bg-emerald-500"></div>
+                        <div class="bar bg-sky-500"></div>
+                        <div class="bar bg-rose-600"></div>
+                        <div class="bar bg-violet-600"></div>
+                    </div>
+                </div>
+                <div class="text-[9px] font-bold text-stone-400 uppercase tracking-[0.2em] mt-1">Professional Infinite Spatial Analysis</div>
+            </div>
+
+            <div class="text-right">
+                <div class="bg-white/50 border border-stone-300 p-3 rounded-lg text-[9px] font-mono text-stone-600 space-y-1">
+                    <div class="font-bold">SYSTEM STATUS</div>
+                    <div class="flex justify-between gap-4"><span>SYS_CHECK:</span> <span class="text-emerald-600">OK</span></div>
+                    <div class="flex justify-between gap-4"><span>XR_RUNTIME:</span> <span class="text-violet-600 animate-pulse">DETECTING...</span></div>
+                    <div class="flex justify-between gap-4"><span>AI_CORE:</span> <span class="text-emerald-600">ONLINE</span></div>
+                    <div class="flex justify-between gap-4"><span>STATUS:</span> <span class="text-amber-600 animate-pulse">CALIBRATING...</span></div>
+                </div>
+                
+                <div class="mt-2 p-3 bg-stone-100/50 rounded-lg text-[9px] font-bold text-stone-500 text-left">
+                    <div class="mb-1">WORKSPACE USAGE:</div>
+                    <div class="text-emerald-600">SURVEY: Topographic & Lithology</div>
+                    <div class="text-sky-600">DESIGN: BIM Metadata & Setup</div>
+                    <div class="text-rose-600">ANALYZE: Numerical Structural Analysis</div>
+                    <div class="text-violet-600">IMMERSIVE: VR/AR Borehole AI</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Content Grid -->
+        <div class="loader-main">
+            <!-- Left: Manual Box -->
+            <div class="manual-box">
+                <h3 class="text-xs font-black uppercase tracking-widest text-stone-800 mb-4 flex items-center gap-2">
+                    <i data-lucide="terminal" class="w-4 h-4 text-accent"></i> 
+                    Technical Manifesto
+                </h3>
+                <div class="flex-1 overflow-y-auto pr-2 custom-scrollbar space-y-5 text-[10px] text-stone-600 font-medium leading-relaxed">
+                    
+                    <!-- Intro -->
+                    <div class="border-b border-stone-300 pb-3">
+                        <strong class="text-stone-900 block mb-1 uppercase tracking-wider">00. System Overview</strong>
+                        GEOSTRAIN combines a spatial concept viewer with an independent linear elastic structural workbench. Terrain and anomaly demonstrations are synthetic, not survey evidence.
+                    </div>
+
+                    <!-- Workflow -->
+                    <div>
+                        <strong class="text-stone-900 block mb-1 uppercase tracking-wider">01. Project Workflow</strong>
+                        <ul class="list-disc pl-3 space-y-1 marker:text-stone-400">
+                            <li><span class="text-stone-800 font-bold">Initialization:</span> Set Metadata (ID, Lead) in the top-left Project Card.</li>
+                            <li><span class="text-stone-800 font-bold">Layering:</span> Use the Entity Panel to generate custom folders (Phasing).</li>
+                            <li><span class="text-stone-800 font-bold">Ingestion:</span> Drag & drop .OBJ/.IFC assets directly into the viewport.</li>
+                            <li><span class="text-stone-800 font-bold">Metering:</span> Select objects to input cost/material data in the Inspector.</li>
+                        </ul>
+                    </div>
+
+                    <!-- Case Usages -->
+                    <div>
+                        <strong class="text-stone-900 block mb-1 uppercase tracking-wider">02. Case Architectures</strong>
+                        <div class="grid grid-cols-2 gap-2 mt-2">
+                            <div class="bg-stone-100 p-2 rounded">
+                                <span class="block font-bold text-emerald-700">Geotechnical</span>
+                                Borehole scanning for voids & liquefaction risks.
+                            </div>
+                            <div class="bg-stone-100 p-2 rounded">
+                                <span class="block font-bold text-rose-700">Structural</span>
+                                Stress logic nodes & independent numerical truss analysis.
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Navigation -->
+                    <div>
+                        <strong class="text-stone-900 block mb-1 uppercase tracking-wider">03. Navigation & XR</strong>
+                        <span class="font-mono text-[9px] bg-stone-200 px-1 rounded">LMB</span> Orbit & Select 
+                        <span class="font-mono text-[9px] bg-stone-200 px-1 rounded ml-1">RMB</span> Pan 
+                        <span class="font-mono text-[9px] bg-stone-200 px-1 rounded ml-1">WHEEL</span> Zoom.
+                        <br>
+                        Toggle <span class="text-violet-600 font-bold">IMMERSIVE</span> workspace for VR passthrough geology overlay.
+                    </div>
+
+                </div>
+            </div>
+
+            <!-- Center: Visual -->
+            <div class="framework-visual">
+                <div class="schematic-grid">
+                    <!-- Diagonal bracing -->
+                    <svg class="absolute inset-0 w-full h-full opacity-10 text-amber-900" viewBox="0 0 100 175" preserveAspectRatio="none">
+                        <line x1="0" y1="0" x2="100" y2="175" stroke="currentColor" stroke-width="0.5"/>
+                        <line x1="100" y1="0" x2="0" y2="175" stroke="currentColor" stroke-width="0.5"/>
+                        <line x1="0" y1="43.75" x2="100" y2="43.75" stroke="currentColor" stroke-width="0.5"/>
+                        <line x1="0" y1="87.5" x2="100" y2="87.5" stroke="currentColor" stroke-width="0.5"/>
+                        <line x1="0" y1="131.25" x2="100" y2="131.25" stroke="currentColor" stroke-width="0.5"/>
+                    </svg>
+                    <div class="scan-beam"></div>
+                </div>
+            </div>
+
+            <!-- Right: Links -->
+            <div class="link-cluster">
+                <h3 class="text-xl font-black uppercase tracking-tighter text-stone-800 mb-2">WORKSPACE:</h3>
+                
+                <div class="workspace-link" onclick="enterDirectly('survey')">
+                    <div class="diamond-icon bg-emerald-500 shadow-md"></div>
+                    <div class="link-pill hover:bg-emerald-50 hover:text-emerald-900 hover:border-emerald-700">Geological Survey</div>
+                </div>
+                
+                <div class="workspace-link" onclick="enterDirectly('design')">
+                    <div class="diamond-icon bg-sky-500 shadow-md"></div>
+                    <div class="link-pill hover:bg-sky-50 hover:text-sky-900 hover:border-sky-700">Building Information Model</div>
+                </div>
+                
+                <div class="workspace-link" onclick="enterDirectly('immersive')">
+                    <div class="diamond-icon bg-violet-600 shadow-md"></div>
+                    <div class="link-pill hover:bg-violet-50 hover:text-violet-900 hover:border-violet-700">VR/AR AI Immersive</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Footer -->
+        <div class="loader-footer">
+            <div class="text-[9px] font-mono text-stone-400">
+                <p class="font-bold text-stone-600">INTELLIGENT KERNEL V9.5 PRO</p>
+                <p>Copyright 2026. GEOSTRAIN Spatial Systems.<br>Augmented Reality Enabled.</p>
+            </div>
+            
+            <button onclick="enterDirectly('survey')" class="enter-btn-main">
+                Enter Simulation
+            </button>
+        </div>
+    </div>
+
+    <!-- Main Workspace -->
+    <div id="canvas-container"></div>
+    <div id="main-scan-line" class="scan-line"></div>
+    
+    <div id="drop-zone-overlay" class="absolute inset-0 flex items-center justify-center pointer-events-none opacity-0 transition-opacity duration-300">
+        <div class="bg-white/90 border-2 border-dashed border-cyan-500 p-16 rounded-[3rem] backdrop-blur-md flex flex-col items-center shadow-2xl">
+            <i data-lucide="upload-cloud" class="w-16 h-16 text-cyan-600 mb-6 animate-bounce"></i>
+            <span class="text-cyan-800 font-black uppercase tracking-[0.3em] text-lg">Ingest Spatial Asset</span>
+        </div>
+    </div>
+
+    <div class="ui-overlay absolute inset-0 flex flex-col p-8 pointer-events-none opacity-0" id="main-ui">
+        <!-- Header -->
+        <div class="flex justify-between items-start mb-8">
+            <div class="glass-panel px-6 py-4 rounded-[2rem] flex items-center gap-8 shadow-2xl panel-active-outline max-w-3xl">
+                <!-- Project Card / Template Input -->
+                <div class="flex items-start gap-4 pr-6 border-r border-stone-300 min-w-[200px]">
+                    <div class="w-12 h-12 bg-white/50 rounded-[1rem] flex items-center justify-center shadow-lg border border-stone-200 shrink-0">
+                        <i data-lucide="folder-kanban" class="w-6 h-6 text-stone-700"></i>
+                    </div>
+                    <div class="flex-1">
+                        <label class="data-label">Project Title</label>
+                        <input type="text" id="proj-title" value="UNTITLED PROJECT" class="bg-transparent text-sm font-black uppercase text-stone-800 w-full outline-none border-b border-transparent hover:border-stone-400 focus:border-stone-800 transition-colors" onchange="updateProjectMeta('title', this.value)">
+                        <div class="flex gap-2 mt-1">
+                            <input type="text" id="proj-id" value="ID-000" class="w-12 bg-transparent text-[9px] font-mono text-stone-500 outline-none hover:text-stone-900" onchange="updateProjectMeta('id', this.value)">
+                            <input type="text" id="proj-lead" value="LEAD_ENG" class="w-16 bg-transparent text-[9px] font-mono text-stone-500 outline-none hover:text-stone-900" onchange="updateProjectMeta('lead', this.value)">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Project Metering -->
+                <div class="flex-1 pr-6 border-r border-stone-300">
+                    <label class="data-label">Metering & Usage</label>
+                    <div class="flex justify-between items-end mb-1">
+                        <span class="text-[9px] font-bold text-stone-600">Completion Phase</span>
+                        <span id="meter-percent" class="text-[9px] font-mono text-accent">0%</span>
+                    </div>
+                    <div class="w-full h-1.5 bg-stone-200 rounded-full overflow-hidden mb-2">
+                        <div id="meter-bar" class="h-full bg-accent w-0 transition-all duration-500"></div>
+                    </div>
+                    <div class="flex justify-between text-[8px] font-mono text-stone-400">
+                        <span>ENTITIES: <span id="meter-ent" class="text-stone-600">0</span></span>
+                        <span>SESSION: <span id="meter-time" class="text-stone-600">00:00</span></span>
+                    </div>
+                </div>
+
+                <nav class="flex h-full items-center">
+                    <button onclick="switchWorkspace('schematic')" id="ws-schematic" class="workspace-btn"><i data-lucide="ruler" class="w-4 h-4"></i>2D</button>
+                    <button onclick="switchWorkspace('survey')" id="ws-survey" class="workspace-btn active"><i data-lucide="compass" class="w-4 h-4"></i>3D</button>
+                    <button onclick="switchWorkspace('design')" id="ws-design" class="workspace-btn"><i data-lucide="layers-2" class="w-4 h-4"></i>BIM</button>
+                    <button onclick="switchWorkspace('analysis')" id="ws-analysis" class="workspace-btn"><i data-lucide="cpu" class="w-4 h-4"></i>FEA</button>
+                    <button onclick="switchWorkspace('immersive')" id="ws-immersive" class="workspace-btn"><i data-lucide="glasses" class="w-4 h-4"></i>XR</button>
+                </nav>
+            </div>
+
+            <div class="glass-panel p-2.5 rounded-[2.25rem] flex items-center gap-4 shadow-xl">
+                <div class="flex flex-col items-end px-4">
+                    <div class="flex items-center gap-2">
+                        <div class="w-2.5 h-2.5 rounded-full bg-accent animate-pulse shadow-[0_0_8px_var(--ws-accent)]"></div>
+                        <span class="text-[8px] font-black text-stone-700 uppercase tracking-widest">Active Shell</span>
+                    </div>
+                    <span id="active-discipline-label" class="text-[7px] font-bold uppercase tracking-widest text-accent">Geology</span>
+                </div>
+                <button onclick="triggerImport()" class="ingest-btn" title="Ingest Spatial Model">
+                    <i data-lucide="file-up" class="w-5 h-5"></i>
+                    <span class="text-[10px] font-black uppercase">Ingest</span>
+                </button>
+                <div class="h-8 w-px bg-stone-300"></div>
+                <button onclick="exportProjectAudit()" class="bg-white/80 text-stone-700 border border-stone-300 px-6 py-3 rounded-2xl text-[10px] font-black uppercase tracking-widest hover:bg-stone-50 transition flex items-center gap-2 shadow-lg tooltip" data-tip="Export Project Audit">
+                    <i data-lucide="file-text" class="w-4 h-4"></i> Export
+                </button>
+                <input type="file" id="file-input" class="hidden" onchange="handleFileSelect(event)">
+            </div>
+        </div>
+
+        <!-- Operative Core -->
+        <div class="flex-1 flex gap-8 overflow-hidden">
+            <!-- Left Panel: Entities & Hierarchy & Layers -->
+            <div class="w-80 flex flex-col gap-8 ui-layout-col">
+                <div id="panel-entities" class="glass-panel p-6 rounded-[3.5rem] shadow-sm flex flex-col max-h-[60%] panel-active-outline">
+                    <div class="flex justify-between items-center mb-4">
+                        <h2 class="text-[11px] font-black uppercase tracking-[0.3em] text-stone-600">Layers & Entities</h2>
+                        <div class="flex gap-2">
+                             <button onclick="createLayer()" class="text-stone-400 hover:text-emerald-600 transition tooltip" data-tip="Add Layer"><i data-lucide="folder-plus" class="w-4 h-4"></i></button>
+                             <button onclick="clearEntities()" class="text-stone-400 hover:text-rose-500 transition tooltip" data-tip="Purge"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                        </div>
+                    </div>
+                    <div id="bim-tree" class="flex-1 overflow-y-auto pr-2 custom-scrollbar space-y-1"></div>
+                </div>
+
+                <!-- Inspector / Data Entry -->
+                <div id="panel-inspector" class="glass-panel p-8 rounded-[3.5rem] flex-1 flex flex-col shadow-sm overflow-hidden panel-active-outline">
+                    <h2 class="text-[11px] font-black uppercase tracking-[0.3em] text-stone-600 mb-6 text-center">Data Entry</h2>
+                    <div id="property-panel" class="flex-1 overflow-y-auto pr-2 custom-scrollbar">
+                        <div class="text-center text-stone-400 italic text-[10px] mt-10">Select an object to enter solid-state data.</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Main HUD (Bottom Center) -->
+            <div class="flex-1 relative ui-layout-col">
+                <div class="absolute bottom-12 left-1/2 -translate-x-1/2 glass-panel p-4 rounded-[3.5rem] flex items-center gap-8 shadow-2xl border-stone-300 panel-active-outline bg-white/30">
+                    <div class="flex gap-3">
+                        <button onclick="setCameraMode('persp')" id="btn-cam-persp" class="control-btn active tooltip" data-tip="3D Perspective"><i data-lucide="box" class="w-5 h-5"></i></button>
+                        <button onclick="setCameraMode('ortho')" id="btn-cam-ortho" class="control-btn tooltip" data-tip="2D Schematic (Ortho)"><i data-lucide="layout-template" class="w-5 h-5"></i></button>
+                    </div>
+                    <div class="h-10 w-px bg-stone-300"></div>
+                    <div class="flex gap-3">
+                        <button onclick="setCameraView('top')" class="control-btn tooltip" data-tip="Plan View"><i data-lucide="layout-grid" class="w-5 h-5"></i></button>
+                        <button onclick="setCameraView('front')" class="control-btn tooltip" data-tip="Elevation"><i data-lucide="columns" class="w-5 h-5"></i></button>
+                        <button onclick="setCameraView('iso')" class="control-btn tooltip" data-tip="Isometric"><i data-lucide="maximize" class="w-5 h-5"></i></button>
+                    </div>
+                    <div class="h-10 w-px bg-stone-300"></div>
+                    <div class="flex gap-3">
+                        <button onclick="toggleGrid()" id="btn-grid" class="control-btn active tooltip" data-tip="Grid"><i data-lucide="grid-3x3" class="w-5 h-5"></i></button>
+                        <button onclick="toggleSection()" id="btn-section" class="control-btn tooltip" data-tip="Section Plane"><i data-lucide="slice" class="w-5 h-5"></i></button>
+                        <button onclick="toggleXray()" id="btn-xray" class="control-btn tooltip" data-tip="X-Ray"><i data-lucide="scan-line" class="w-5 h-5"></i></button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Panel: Controls & Library -->
+            <div class="w-80 flex flex-col gap-8 ui-layout-col">
+                <div id="panel-context-controls" class="glass-panel p-8 rounded-[3.5rem] shadow-sm panel-active-outline">
+                    
+                    <!-- 2D Schematic Controls -->
+                    <div id="schematic-controls" class="space-y-8 hidden">
+                        <h2 class="text-[11px] font-black uppercase tracking-[0.3em] text-stone-600">Stress Logic</h2>
+                        <div class="bg-white/40 p-4 rounded-3xl border border-stone-200">
+                            <table class="calc-table w-full mb-3">
+                                <thead><tr><th>Load (kN)</th><th>Area (m²)</th><th>σ (MPa)</th></tr></thead>
+                                <tbody id="stress-table-body"></tbody>
+                            </table>
+                            <div class="flex gap-2">
+                                <input id="inp-load" type="number" placeholder="Load" class="calc-input">
+                                <input id="inp-area" type="number" placeholder="Area" class="calc-input">
+                            </div>
+                            <button onclick="addStressPoint()" class="mt-2 w-full bg-slate-700 text-white py-2 rounded-xl text-[9px] font-bold uppercase tracking-widest hover:bg-slate-800 transition shadow-lg">Add Node</button>
+                        </div>
+                    </div>
+
+                    <!-- Geology Controls -->
+                    <div id="survey-controls" class="space-y-8">
+                        <h2 class="text-[11px] font-black uppercase tracking-[0.3em] text-stone-600">Borehole Control</h2>
+                        <div class="space-y-6">
+                            <div class="space-y-3">
+                                <div class="flex justify-between text-[11px] font-black text-stone-500 uppercase tracking-tighter">
+                                    <span>Depth Scan</span>
+                                    <span id="val-strata" class="metric-value text-accent font-black">0.0m</span>
+                                </div>
+                                <input type="range" class="w-full h-2.5 bg-stone-300 rounded-full appearance-none accent-emerald-500 cursor-pointer" min="0" max="40" step="1" value="0" oninput="updateBoreholeSection(this.value)">
+                            </div>
+                            <div class="p-4 bg-emerald-50 rounded-2xl border border-emerald-100">
+                                <span class="text-[9px] font-black uppercase text-emerald-800 tracking-widest block mb-2">Synthetic geology demonstration</span>
+                                <div class="text-[10px] text-emerald-600 leading-tight">Synthetic anomalies only; no measured subsurface data.</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Analysis Controls -->
+                    <div id="analysis-controls" class="space-y-8 hidden">
+                        <h2 class="text-[11px] font-black uppercase tracking-[0.3em] text-stone-600">Structural Solve</h2>
+                        <button onclick="runFEA()" id="btn-fea-solve" class="w-full text-white py-6 rounded-[2rem] text-[10px] font-black uppercase tracking-[0.3em] flex items-center justify-center gap-3 shadow-2xl transition-all bg-accent hover:brightness-110">
+                            <i data-lucide="zap" class="w-5 h-5"></i> Open Structural Workbench
+                        </button>
+                        <div class="hud-stat mt-4">
+                            <span class="text-[9px] font-black text-stone-400 uppercase tracking-widest block mb-2">Legacy display (not solved)</span>
+                            <span id="val-stress" class="metric-value text-3xl text-stone-900 font-black">0.00 <span class="text-sm text-stone-400">MPa</span></span>
+                        </div>
+                    </div>
+
+                    <!-- Immersive XR AI Controls -->
+                    <div id="immersive-controls" class="space-y-8 hidden">
+                        <h2 class="text-[11px] font-black uppercase tracking-[0.3em] text-stone-600">AI Geology Stream</h2>
+                        
+                        <div class="bg-black/80 p-4 rounded-3xl border border-violet-500/30 text-white min-h-[200px] flex flex-col">
+                            <div class="flex justify-between items-center mb-2 border-b border-white/20 pb-2">
+                                <span class="text-[9px] font-mono text-violet-300 animate-pulse">LIVE FEED // PROBLEMIST_AI</span>
+                                <i data-lucide="activity" class="w-3 h-3 text-violet-400"></i>
+                            </div>
+                            <div id="ai-log-feed" class="flex-1 overflow-y-auto custom-scrollbar h-48 space-y-1">
+                                <!-- Dynamic Logs -->
+                            </div>
+                        </div>
+
+                        <div class="flex gap-2">
+                            <div class="flex-1 p-3 bg-white/60 rounded-2xl text-center">
+                                <span class="block text-[8px] uppercase tracking-widest text-stone-500">Anomalies</span>
+                                <span id="anomaly-count" class="text-xl font-black text-violet-600">0</span>
+                            </div>
+                            <div class="flex-1 p-3 bg-white/60 rounded-2xl text-center">
+                                <span class="block text-[8px] uppercase tracking-widest text-stone-500">Risk Factor</span>
+                                <span id="risk-factor" class="text-xl font-black text-rose-600">LOW</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Reference Library Database -->
+                <div class="glass-panel p-8 rounded-[3.5rem] flex-1 flex flex-col shadow-sm overflow-hidden panel-active-outline">
+                    <div class="flex justify-between items-center mb-6">
+                        <h2 class="text-[11px] font-black uppercase tracking-[0.3em] text-stone-600">Library</h2>
+                        <i data-lucide="book-open" class="w-4 h-4 text-stone-400"></i>
+                    </div>
+                    <div class="mb-4">
+                        <input type="text" id="lib-search" oninput="searchDatabase(this.value)" placeholder="Search Standards (e.g. ASTM)..." class="w-full bg-white/50 border border-stone-300 rounded-xl p-3 text-[10px] font-bold outline-none focus:border-stone-500 text-stone-800 placeholder-stone-400">
+                    </div>
+                    <div id="db-content" class="flex-1 overflow-y-auto pr-2 custom-scrollbar text-[10px] font-medium space-y-1 text-stone-500">
+                        <!-- DB Items -->
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Footer -->
+        <div class="mt-8 flex justify-between items-center text-[10px] text-stone-400 font-mono font-bold tracking-[0.3em] uppercase pt-6 border-t border-stone-300">
+            <span id="coord-display">REF_COORDS: [00.00, 00.00, 0.00]</span>
+            <span class="text-accent">BUILD 9.5 PRO</span>
+        </div>
+    </div>
+
+    <a id="download-link" style="display:none"></a>
+
+    <script>
+        let scene, renderer, controls, terrain, bimModel, globalSectionPlane, boreholePlane, gridHelper;
+        // Cameras: Two distinct cameras for 3D/2D switching
+        let cameraPersp, cameraOrtho, currentCamera;
+        let activeWorkspace = 'survey', isSolving = false, selectedEntityId = null;
+        let sectionActive = false, xrayActive = false;
+        let actionStack = [], activityLedger = [], stressPoints = [];
+        
+        // AI Geology Variables
+        let aiBoreholes = [];
+        let aiScanInterval;
+        let anomaliesDetected = 0;
+
+        // Project Metadata & Metering
+        let projectMeta = {
+            title: "UNTITLED PROJECT",
+            id: "ID-000",
+            lead: "LEAD_ENG",
+            startTime: Date.now(),
+            layers: ["Default", "Structural", "Geology", "Imports"]
+        };
+
+        // Faded / Sun-bleached Hues
+        const DISCIPLINE_COLORS = { 
+            schematic: '#475569', 
+            survey: '#059669', 
+            design: '#0284c7', 
+            analysis: '#be123c',
+            immersive: '#7c3aed' 
+        };
+
+        const STANDARDS_DB = [
+            { code: "ASTM D2487", field: "Geology", desc: "Classification of Soils for Engineering Purposes." },
+            { code: "ACI 318-19", field: "Structural", desc: "Building Code Requirements for Structural Concrete." },
+            { code: "AISC 360", field: "Structural", desc: "Specification for Structural Steel Buildings." },
+            { code: "ASCE 7", field: "Civil", desc: "Minimum Design Loads and Associated Criteria." },
+            { code: "ASTM D1586", field: "Geology", desc: "Standard Penetration Test (SPT) Method." },
+            { code: "EN 1992", field: "Structural", desc: "Eurocode 2: Design of concrete structures." },
+            { code: "ASTM C39", field: "Analysis", desc: "Compressive Strength of Cylindrical Concrete." }
+        ];
+
+        // INLINE VR BUTTON (Fixes ReferenceError)
+        const VRButton = {
+            createButton: function ( renderer ) {
+                const button = document.createElement( 'button' );
+                function showEnterVR( /*device*/ ) {
+                    let currentSession = null;
+                    async function onSessionStarted( session ) {
+                        session.addEventListener( 'end', onSessionEnded );
+                        await renderer.xr.setSession( session );
+                        button.textContent = 'EXIT XR'; currentSession = session;
+                    }
+                    function onSessionEnded( /*event*/ ) {
+                        currentSession.removeEventListener( 'end', onSessionEnded );
+                        button.textContent = 'ENTER XR'; currentSession = null;
+                    }
+                    button.style.display = ''; button.style.cursor = 'pointer'; button.style.left = 'calc(50% - 50px)'; button.style.width = '100px'; button.textContent = 'ENTER XR';
+                    button.onmouseenter = function () { button.style.opacity = '1.0'; };
+                    button.onmouseleave = function () { button.style.opacity = '0.5'; };
+                    button.onclick = function () {
+                        if ( currentSession === null ) {
+                            const sessionInit = { optionalFeatures: [ 'local-floor', 'bounded-floor', 'hand-tracking', 'layers' ] };
+                            navigator.xr.requestSession( 'immersive-vr', sessionInit ).then( onSessionStarted );
+                        } else { currentSession.end(); }
+                    };
+                }
+                function disableButton() { button.style.display = ''; button.style.cursor = 'auto'; button.style.left = 'calc(50% - 75px)'; button.style.width = '150px'; button.textContent = 'VR UNSUPPORTED'; button.onclick = null; }
+                function showWebXRNotFound() { disableButton(); }
+                function stylizeElement( element ) { element.style.position = 'absolute'; element.style.bottom = '20px'; element.style.padding = '12px 6px'; element.style.border = '1px solid #fff'; element.style.borderRadius = '4px'; element.style.background = 'rgba(0,0,0,0.1)'; element.style.color = '#fff'; element.style.font = 'normal 13px sans-serif'; element.style.textAlign = 'center'; element.style.opacity = '0.5'; element.style.outline = 'none'; element.style.zIndex = '999'; }
+                if ( 'xr' in navigator ) {
+                    button.id = 'VRButton'; button.style.display = 'none'; stylizeElement( button );
+                    navigator.xr.isSessionSupported( 'immersive-vr' ).then( function ( supported ) { supported ? showEnterVR() : showWebXRNotFound(); } );
+                    document.body.appendChild( button ); return button;
+                } else {
+                    const message = document.createElement( 'a' );
+                    if ( window.isSecureContext === false ) { message.href = document.location.href.replace( /^http:/, 'https:' ); message.innerHTML = 'WEBXR NEEDS HTTPS'; } else { message.href = 'https://immersiveweb.dev/'; message.innerHTML = 'WEBXR NOT AVAILABLE'; }
+                    message.style.left = 'calc(50% - 90px)'; message.style.width = '180px'; message.style.textDecoration = 'none'; stylizeElement( message ); return message;
+                }
+            }
+        };
+
+        function init() {
+            // Lighter Scene Background (Desert Haze)
+            scene = new THREE.Scene(); 
+            scene.background = new THREE.Color(0xe6dcb5); 
+            scene.fog = new THREE.FogExp2(0xe6dcb5, 0.0006); 
+            
+            // 1. Setup Perspective Camera (3D)
+            cameraPersp = new THREE.PerspectiveCamera(55, window.innerWidth/window.innerHeight, 0.5, 100000);
+            cameraPersp.position.set(350, 300, 350);
+
+            // 2. Setup Orthographic Camera (2D Schematic)
+            const aspect = window.innerWidth / window.innerHeight;
+            const frustumSize = 1000;
+            cameraOrtho = new THREE.OrthographicCamera(frustumSize * aspect / -2, frustumSize * aspect / 2, frustumSize / 2, frustumSize / -2, 1, 100000);
+            cameraOrtho.position.set(0, 1000, 0); // Top down default
+            cameraOrtho.lookAt(0,0,0);
+
+            currentCamera = cameraPersp; // Default to 3D
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.localClippingEnabled = true;
+            
+            // XR ENABLED
+            renderer.xr.enabled = true;
+            document.body.appendChild( VRButton.createButton( renderer ) );
+
+            document.getElementById('canvas-container').appendChild(renderer.domElement);
+            
+            // Init controls with current camera
+            controls = new THREE.OrbitControls(currentCamera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.05;
+            controls.screenSpacePanning = true; 
+
+            // High-Visibility Lighting Rig
+            scene.add(new THREE.AmbientLight(0xffffff, 0.8)); // Brighter Ambient
+            const sun = new THREE.DirectionalLight(0xffffff, 1.2); 
+            sun.position.set(500, 1500, 500);
+            sun.castShadow = true; 
+            scene.add(sun);
+            
+            const fillLight = new THREE.DirectionalLight(0xffedd5, 0.6);
+            fillLight.position.set(-500, 200, -500);
+            scene.add(fillLight);
+
+            globalSectionPlane = new THREE.Plane(new THREE.Vector3(1, 0, 0), 10000); 
+            boreholePlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 10000);   
+
+            createTopography();
+            bimModel = new THREE.Group(); scene.add(bimModel);
+            addBIMComponent('MASTER_FOUNDATION_NODE', 'IfcSlab', 'Concrete_C40_Structural', new THREE.Vector3(0, 12, 0), new THREE.Vector3(160, 6, 100), 'Structural', true);
+
+            setupHandlers();
+            setupDragAndDrop();
+            searchDatabase(""); 
+            
+            // Switch to XR Animation Loop
+            renderer.setAnimationLoop(render);
+
+            // Start Metering Interval
+            setInterval(updateMetering, 1000);
+
+            if (typeof lucide !== 'undefined') lucide.createIcons();
+            
+            logActivity("Infinite Kernel Initialized", "BOOT_READY");
+            startAIScan();
+        }
+
+        // --- XR Render Loop ---
+        function render() {
+            if (controls) controls.update();
+            // Pulse AI boreholes
+            aiBoreholes.forEach(b => {
+                if(b.active) {
+                    b.mesh.scale.y = THREE.MathUtils.lerp(b.mesh.scale.y, 1, 0.1);
+                    if(b.alertMesh) b.alertMesh.rotation.y += 0.05;
+                    if(b.mesh.scale.y > 0.99) b.active = false;
+                }
+            });
+
+            if(renderer && scene && currentCamera) renderer.render(scene, currentCamera);
+        }
+
+        // --- Loader Logic ---
+        function enterDirectly(mode) {
+            switchWorkspace(mode);
+            dismissLoader();
+        }
+
+        function dismissLoader() {
+            document.getElementById('loader-overlay').style.opacity = '0';
+            setTimeout(() => {
+                document.getElementById('loader-overlay').style.display = 'none';
+                const mainUi = document.getElementById('main-ui');
+                if(mainUi) { mainUi.classList.remove('pointer-events-none'); mainUi.style.opacity = '1'; }
+            }, 800);
+        }
+
+        // --- Project Metadata & Metering Logic ---
+        function updateProjectMeta(field, value) {
+            projectMeta[field] = value;
+            logActivity(`Project Updated: ${field.toUpperCase()} -> ${value}`, 'save');
+        }
+
+        function createLayer() {
+            const name = prompt("Enter new Layer/Folder Name:", "Phase 2 - Concrete");
+            if(name && !projectMeta.layers.includes(name)) {
+                projectMeta.layers.push(name);
+                updateTree();
+                logActivity(`Created Layer: ${name}`, 'folder-plus');
+            }
+        }
+
+        function updateMetering() {
+            const count = bimModel.children.length;
+            const elapsed = Math.floor((Date.now() - projectMeta.startTime) / 1000);
+            const minutes = Math.floor(elapsed / 60);
+            const seconds = elapsed % 60;
+            
+            document.getElementById('meter-ent').innerText = count;
+            document.getElementById('meter-time').innerText = `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+            
+            // Calculate % based on arbitrary complexity metrics
+            let progress = Math.min(100, Math.floor((count * 2) + (anomaliesDetected * 5) + (stressPoints.length * 10)));
+            if (isSolving) progress = 100;
+            
+            document.getElementById('meter-percent').innerText = `${progress}%`;
+            document.getElementById('meter-bar').style.width = `${progress}%`;
+            
+            // Update color based on phase
+            const bar = document.getElementById('meter-bar');
+            if (progress < 30) bar.style.backgroundColor = '#059669'; // Emerald
+            else if (progress < 70) bar.style.backgroundColor = '#0284c7'; // Blue
+            else bar.style.backgroundColor = '#be123c'; // Red
+        }
+
+        // --- Workspace Logic ---
+        function switchWorkspace(ws) {
+            activeWorkspace = ws;
+            const accent = DISCIPLINE_COLORS[ws];
+            document.documentElement.style.setProperty('--ws-accent', accent);
+            
+            const labels = { 
+                schematic: '2D Logic', 
+                survey: 'Geology', 
+                design: 'Structural', 
+                analysis: 'Civil Physics', 
+                immersive: 'XR AI Geology' 
+            };
+            const labelEl = document.getElementById('active-discipline-label');
+            if(labelEl) labelEl.innerText = labels[ws];
+
+            ['schematic', 'survey', 'design', 'analysis', 'immersive'].forEach(m => {
+                const btn = document.getElementById(`ws-${m}`);
+                if(btn) btn.classList.toggle('active', m === ws);
+            });
+            
+            document.getElementById('schematic-controls').classList.toggle('hidden', ws !== 'schematic');
+            document.getElementById('survey-controls').classList.toggle('hidden', ws !== 'survey');
+            document.getElementById('analysis-controls').classList.toggle('hidden', ws !== 'analysis');
+            document.getElementById('immersive-controls').classList.toggle('hidden', ws !== 'immersive');
+
+            if (ws === 'schematic') {
+                setCameraMode('ortho');
+                if(terrain && terrain.material) { terrain.material.wireframe = true; terrain.material.color.setHex(0xe2e8f0); }
+                setCameraView('top'); 
+            } else {
+                setCameraMode('persp');
+                // Immersive mode darkens terrain for hologram effect
+                if (ws === 'immersive') {
+                    if(terrain && terrain.material) { terrain.material.wireframe = true; terrain.material.color.setHex(0x2e1065); }
+                    scene.background = new THREE.Color(0x0f0518);
+                    scene.fog = new THREE.FogExp2(0x0f0518, 0.002); 
+                } else {
+                    if(terrain && terrain.material) { terrain.material.wireframe = (ws === 'survey'); terrain.material.color.setHex(0x334155); }
+                    scene.background = new THREE.Color(0xe6dcb5);
+                    scene.fog = new THREE.FogExp2(0xe6dcb5, 0.0006); 
+                }
+            }
+            if (bimModel) bimModel.visible = true; 
+            updateTree();
+        }
+
+        // --- Synthetic geology demonstration ---
+        function startAIScan() {
+            if(aiScanInterval) clearInterval(aiScanInterval);
+            aiScanInterval = setInterval(() => {
+                if(activeWorkspace === 'immersive' && Math.random() > 0.6) {
+                    generateBoreholeAnomaly();
+                }
+            }, 2000);
+        }
+
+        function generateBoreholeAnomaly() {
+            const x = (Math.random() - 0.5) * 400;
+            const z = (Math.random() - 0.5) * 400;
+            const depth = 20 + Math.random() * 40;
+            
+            // Determine Risk
+            const riskRoll = Math.random();
+            let color = 0x059669; // Green (Safe)
+            let type = "Lithology Scan";
+            let riskClass = "scan-ok";
+            let alertMesh = null;
+
+            if (riskRoll > 0.85) {
+                color = 0xff0000; type = "CRITICAL: Liquefaction Void"; riskClass = "risk-high";
+                anomaliesDetected++;
+            } else if (riskRoll > 0.6) {
+                color = 0xf59e0b; type = "WARN: Soft Clay Pocket"; riskClass = "risk-med";
+            }
+
+            // Create Visuals
+            const geometry = new THREE.CylinderGeometry(1, 1, depth, 8);
+            geometry.translate(0, -depth/2, 0);
+            const material = new THREE.MeshBasicMaterial({ color: color, transparent: true, opacity: 0.6, wireframe: true });
+            const cylinder = new THREE.Mesh(geometry, material);
+            cylinder.position.set(x, 0, z);
+            cylinder.scale.y = 0.01; // Start small for animation
+
+            // Add alert marker if risky
+            if (riskClass !== "scan-ok") {
+                const sphereGeo = new THREE.SphereGeometry(3, 8, 8);
+                const sphereMat = new THREE.MeshBasicMaterial({ color: color, wireframe: true });
+                alertMesh = new THREE.Mesh(sphereGeo, sphereMat);
+                alertMesh.position.set(0, 5, 0);
+                cylinder.add(alertMesh);
+            }
+
+            scene.add(cylinder);
+            aiBoreholes.push({ mesh: cylinder, active: true, alertMesh: alertMesh });
+            if(aiBoreholes.length > 20) {
+                const old = aiBoreholes.shift();
+                scene.remove(old.mesh);
+            }
+
+            // Log to Feed
+            const logFeed = document.getElementById('ai-log-feed');
+            const entry = document.createElement('div');
+            entry.className = `ai-log-item ${riskClass}`;
+            entry.innerHTML = `<div>${type}</div><div class="text-[7px]">COORD: ${x.toFixed(0)}, ${z.toFixed(0)} | DEPTH: -${depth.toFixed(1)}m</div>`;
+            logFeed.prepend(entry);
+
+            // Update Stats
+            document.getElementById('anomaly-count').innerText = anomaliesDetected;
+            document.getElementById('risk-factor').innerText = anomaliesDetected > 5 ? "CRITICAL" : (anomaliesDetected > 2 ? "MODERATE" : "LOW");
+        }
+
+        function setCameraMode(mode) {
+            const oldTarget = controls.target.clone();
+            if (mode === 'ortho') {
+                currentCamera = cameraOrtho;
+                currentCamera.position.set(0, 1000, 0); currentCamera.lookAt(0,0,0); currentCamera.zoom = 1; currentCamera.updateProjectionMatrix();
+                controls.object = currentCamera; controls.enableRotate = false; controls.target.set(0,0,0);
+            } else {
+                currentCamera = cameraPersp;
+                currentCamera.position.set(350, 300, 350);
+                controls.object = currentCamera; controls.enableRotate = true; controls.target.copy(oldTarget);
+            }
+            controls.update();
+        }
+
+        function setCameraView(v) {
+            if (!currentCamera || !controls) return;
+            const dist = currentCamera === cameraOrtho ? 1000 : 800;
+            if(v === 'iso') { 
+                if(currentCamera === cameraOrtho) { currentCamera.position.set(0, 1000, 0); currentCamera.zoom = 1; currentCamera.updateProjectionMatrix(); } 
+                else { currentCamera.position.set(350, 300, 350); }
+                controls.target.set(0, 0, 0); 
+            }
+            if(v === 'top') { currentCamera.position.set(0, dist, 0); controls.target.set(0, 0, 0); }
+            if(v === 'front') { currentCamera.position.set(0, 0, dist); controls.target.set(0, 0, 0); }
+            controls.update();
+        }
+
+        // --- Stress Framework Table Logic ---
+        function addStressPoint() {
+            const lInput = document.getElementById('inp-load');
+            const aInput = document.getElementById('inp-area');
+            const load = parseFloat(lInput.value);
+            const area = parseFloat(aInput.value);
+
+            if (isNaN(load) || isNaN(area) || area === 0) {
+                log("Invalid Calc Data.", "alert-triangle");
+                return;
+            }
+
+            const stress = (load / area).toFixed(2); 
+            
+            const markerGeo = new THREE.SphereGeometry(4, 16, 16);
+            const markerMat = new THREE.MeshBasicMaterial({ color: 0xff0000 });
+            const marker = new THREE.Mesh(markerGeo, markerMat);
+            marker.position.set((Math.random()-0.5)*50, 16, (Math.random()-0.5)*50); 
+            scene.add(marker);
+            
+            const data = { id: stressPoints.length+1, load, area, stress, mesh: marker };
+            stressPoints.push(data);
+
+            const tbody = document.getElementById('stress-table-body');
+            const row = document.createElement('tr');
+            row.innerHTML = `<td>${load}</td><td>${area}</td><td class="font-bold text-rose-600">${stress}</td>`;
+            tbody.appendChild(row);
+
+            logActivity(`Calculation Node Added: ${stress} MPa`, "plus-circle");
+            lInput.value = ''; aInput.value = '';
+        }
+
+        // --- Drag & Drop Engine ---
+        function setupDragAndDrop() {
+            const dropZone = document.getElementById('drop-zone-overlay');
+            window.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.style.opacity = '1'; dropZone.classList.remove('pointer-events-none'); });
+            window.addEventListener('dragleave', (e) => { e.preventDefault(); if(e.relatedTarget === null) { dropZone.style.opacity = '0'; dropZone.classList.add('pointer-events-none'); } });
+            window.addEventListener('drop', (e) => { e.preventDefault(); dropZone.style.opacity = '0'; dropZone.classList.add('pointer-events-none'); const files = e.dataTransfer.files; if(files.length) handleDroppedFiles(files); });
+        }
+        function handleDroppedFiles(files) {
+            Array.from(files).forEach(file => {
+                logActivity(`Ingesting Dropped File: ${file.name}`, "upload-cloud");
+                const reader = new FileReader();
+                reader.onload = (ev) => { 
+                    if (file.name.toLowerCase().endsWith('.obj')) parseOBJ(ev.target.result, file.name); 
+                    else if (file.name.toLowerCase().endsWith('.ifc')) parseIFC(ev.target.result, file.name);
+                };
+                reader.readAsText(file);
+            });
+        }
+
+        // --- Database Searching ---
+        function searchDatabase(query) {
+            const container = document.getElementById('db-content');
+            if (!container) return;
+            container.innerHTML = '';
+            
+            const q = query.toLowerCase();
+            const filtered = STANDARDS_DB.filter(s => 
+                s.code.toLowerCase().includes(q) || 
+                s.desc.toLowerCase().includes(q) ||
+                s.field.toLowerCase().includes(q)
+            );
+            
+            filtered.forEach(item => {
+                const div = document.createElement('div');
+                div.className = 'database-item';
+                
+                let tagColor = 'bg-stone-200 text-stone-600';
+                if(item.field === 'Geology') tagColor = 'bg-emerald-100 text-emerald-800';
+                if(item.field === 'Structural') tagColor = 'bg-cyan-100 text-cyan-800';
+                if(item.field === 'Analysis') tagColor = 'bg-rose-100 text-rose-800';
+                
+                div.innerHTML = `
+                    <div class="flex justify-between mb-1">
+                        <span class="font-black text-stone-800">${item.code}</span>
+                        <span class="text-[8px] uppercase px-1.5 py-0.5 rounded-full ${tagColor}">${item.field}</span>
+                    </div>
+                    <div class="text-stone-500 leading-tight">${item.desc}</div>
+                `;
+                container.appendChild(div);
+            });
+            
+            if(filtered.length === 0) {
+                container.innerHTML = `<div class="p-4 text-center text-stone-400 italic">No standards found.</div>`;
+            }
+        }
+
+        // --- Core 3D Logic ---
+        function createTopography() {
+            const geo = new THREE.PlaneGeometry(2500, 2500, 128, 128);
+            const pos = geo.attributes.position.array;
+            const colors = [];
+            const cBase = new THREE.Color(0xe6dcb5); 
+            const cPeak = new THREE.Color(0x8c6b4a);
+
+            for(let i=0; i<pos.length; i+=3) {
+                const x = pos[i]; const y = pos[i+1];
+                const z = Math.sin(x*0.005) * Math.cos(y*0.005) * 40 + Math.sin(x*0.01 + y*0.01)*10;
+                pos[i+2] = z;
+                const alpha = (z + 50) / 100; 
+                const c = cBase.clone().lerp(cPeak, Math.min(Math.max(alpha, 0), 1));
+                colors.push(c.r, c.g, c.b);
+            }
+            geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+            geo.computeVertexNormals();
+
+            terrain = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ 
+                vertexColors: true, roughness: 0.9, metalness: 0.1, clippingPlanes: [globalSectionPlane, boreholePlane], wireframe: true 
+            }));
+            terrain.rotation.x = -Math.PI/2; scene.add(terrain);
+            gridHelper = new THREE.GridHelper(2500, 60, 0x78350f, 0x57534e);
+            gridHelper.material.opacity = 0.15; gridHelper.material.transparent = true;
+            gridHelper.position.y = -35; scene.add(gridHelper);
+        }
+
+        function addBIMComponent(name, type, material, pos, scale, layer, suppressLog = false) {
+            const mesh = new THREE.Mesh(new THREE.BoxGeometry(scale.x, scale.y, scale.z), new THREE.MeshStandardMaterial({ 
+                color: 0x94a3b8, roughness: 0.5, metalness: 0.1, clippingPlanes: [globalSectionPlane, boreholePlane] 
+            }));
+            mesh.position.copy(pos); mesh.castShadow = true;
+            mesh.userData = { 
+                id: 'TS_PRO_'+Math.random().toString(36).substr(2,4).toUpperCase(), 
+                name, type, material, layer: layer || 'Default', visible: true,
+                cost: "0.00", comments: "No remarks."
+            };
+            bimModel.add(mesh);
+            updateTree();
+            if (!suppressLog) pushAction({ type: 'ADD', target: mesh });
+            return mesh;
+        }
+
+        function updateTree() {
+            const tree = document.getElementById('bim-tree'); if(!tree) return; tree.innerHTML = '';
+            
+            projectMeta.layers.forEach(layer => {
+                // Header for Layer
+                const header = document.createElement('div');
+                header.className = 'layer-header';
+                header.innerHTML = `<span>${layer}</span><i data-lucide="folder" class="w-3 h-3"></i>`;
+                tree.appendChild(header);
+
+                // Items in layer
+                bimModel.children.forEach(child => {
+                    const d = child.userData;
+                    if(d.layer !== layer) return;
+
+                    const node = document.createElement('div');
+                    node.className = `bim-node ${selectedEntityId === d.id ? 'selected' : ''}`;
+                    node.onclick = () => inspectElement(d);
+                    node.innerHTML = `
+                        <div class="flex items-center gap-4 ml-2"><i data-lucide="package" class="w-3 h-3 text-stone-400"></i><span class="text-[10px] font-medium text-stone-700 truncate w-24">${d.name}</span></div>
+                        <div class="flex gap-1"><button onclick="toggleVisibility('${d.id}', event)" class="p-1 hover:bg-stone-200 rounded-lg"><i data-lucide="${child.visible ? 'eye' : 'eye-off'}" class="w-3 h-3 text-stone-400"></i></button><button onclick="deleteEntity('${d.id}', event)" class="p-1 hover:bg-red-50 hover:text-red-500 rounded-lg text-rose-400"><i data-lucide="trash-2" class="w-3 h-3"></i></button></div>`;
+                    tree.appendChild(node);
+                });
+            });
+            if (typeof lucide !== 'undefined') lucide.createIcons();
+        }
+
+        function pushAction(action) { actionStack.push(action); if(actionStack.length > 50) actionStack.shift(); }
+        function undoAction() {
+            if (!actionStack.length) { log("Action Stack Empty.", "alert-circle"); return; }
+            const action = actionStack.pop();
+            if (action.type === 'ADD') { bimModel.remove(action.target); logActivity(`Undo: Removed ${action.target.userData.name}`, "rotate-ccw"); } 
+            else if (action.type === 'DELETE') { bimModel.add(action.target); logActivity(`Undo: Restored ${action.target.userData.name}`, "rotate-ccw"); } 
+            else if (action.type === 'VISIBILITY') { action.target.visible = action.oldState; action.target.userData.visible = action.oldState; logActivity(`Undo: Visibility Reverted`, "rotate-ccw"); }
+            updateTree();
+        }
+        function logActivity(message, code) { activityLedger.push({ time: new Date().toISOString(), message, code }); log(message, code === 'BOOT_READY' ? 'shield-check' : 'info'); }
+
+        function exportProjectAudit() {
+            log("GENERATING PROFESSIONAL REPORT...", "file-text");
+            
+            let exportData = {
+                meta: projectMeta,
+                stats: { entities: bimModel.children.length, anomalies: anomaliesDetected, stressNodes: stressPoints.length },
+                logs: activityLedger,
+                inventory: []
+            };
+
+            bimModel.children.forEach(c => {
+                exportData.inventory.push(c.userData);
+            });
+
+            const jsonStr = JSON.stringify(exportData, null, 2);
+            
+            // Generate formatted Text Report
+            let txt = `GEOSTRAIN INFINITE | PROFESSIONAL REPORT\n========================================\n`;
+            txt += `PROJECT: ${projectMeta.title} [${projectMeta.id}]\n`;
+            txt += `LEAD ENG: ${projectMeta.lead}\n`;
+            txt += `DATE: ${new Date().toLocaleString()}\n`;
+            txt += `STATUS: Phase Completion ${document.getElementById('meter-percent').innerText}\n\n`;
+            
+            txt += `[LAYER BREAKDOWN]\n-----------------\n`;
+            projectMeta.layers.forEach(l => {
+                const count = bimModel.children.filter(c => c.userData.layer === l).length;
+                txt += `${l.padEnd(20)}: ${count} objects\n`;
+            });
+
+            txt += `\n[INVENTORY DETAILS]\n-------------------\n`;
+            bimModel.children.forEach(c => {
+                const d = c.userData;
+                txt += `> ${d.name} (${d.type})\n  Mat: ${d.material} | Cost: $${d.cost}\n  Note: ${d.comments}\n\n`;
+            });
+
+            const blob = new Blob([txt], {type:'text/plain'});
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = `GEOSTRAIN_PRO_${projectMeta.id}_${Date.now()}.txt`;
+            a.click();
+        }
+
+        function updateBoreholeSection(v) {
+            const depth = parseFloat(v); const strataVal = document.getElementById('val-strata'); if(strataVal) strataVal.innerText = depth.toFixed(1) + "m";
+            boreholePlane.constant = 25 - depth; 
+            const scanBar = document.getElementById('main-scan-line'); if(scanBar) { if(depth > 0) scanBar.classList.add('scan-active'); else scanBar.classList.remove('scan-active'); }
+        }
+
+        function runFEA() { window.location.href='index.html'; }
+
+        function inspectElement(ent) {
+            selectedEntityId = ent.id; updateTree();
+            const p = document.getElementById('property-panel');
+            
+            // Solid State Data Inputs
+            if(p) {
+                p.innerHTML = `
+                    <div class="space-y-6 fade-in-up">
+                        <div class="p-5 bg-white/50 rounded-[1.75rem] border-l-4 shadow-sm" style="border-color: var(--ws-accent);">
+                            <span class="text-[9px] font-black uppercase text-stone-500 mb-2 block tracking-widest">System GUID</span>
+                            <div class="font-mono text-[9px] break-all leading-tight text-stone-800">${ent.id}</div>
+                        </div>
+                        <div class="space-y-4">
+                            <div>
+                                <label class="data-label">Component Name</label>
+                                <input type="text" class="data-input" value="${ent.name}" onchange="updateEntityData('${ent.id}', 'name', this.value)">
+                            </div>
+                             <div>
+                                <label class="data-label">Type / Class</label>
+                                <input type="text" class="data-input" value="${ent.type}" onchange="updateEntityData('${ent.id}', 'type', this.value)">
+                            </div>
+                            <div>
+                                <label class="data-label">Material Spec</label>
+                                <input type="text" class="data-input" value="${ent.material}" onchange="updateEntityData('${ent.id}', 'material', this.value)">
+                            </div>
+                             <div>
+                                <label class="data-label">Est. Cost ($)</label>
+                                <input type="text" class="data-input" value="${ent.cost || '0.00'}" onchange="updateEntityData('${ent.id}', 'cost', this.value)">
+                            </div>
+                             <div>
+                                <label class="data-label">Eng. Comments</label>
+                                <textarea class="w-full bg-white/50 border border-stone-200 rounded-lg p-2 text-[10px] font-mono" rows="3" onchange="updateEntityData('${ent.id}', 'comments', this.value)">${ent.comments || ''}</textarea>
+                            </div>
+                        </div>
+                    </div>`;
+            }
+            bimModel.children.forEach(m => { 
+                const isSelected = m.userData.id === ent.id;
+                m.traverse(node => { if(node.isMesh) { node.material.emissive.set(isSelected ? new THREE.Color(getComputedStyle(document.documentElement).getPropertyValue('--ws-accent').trim()) : 0x000000); node.material.emissiveIntensity = 0.6; } });
+                if(isSelected) { const bbox = new THREE.Box3().setFromObject(m); const center = new THREE.Vector3(); bbox.getCenter(center); controls.target.copy(center); controls.update(); }
+            });
+        }
+
+        function updateEntityData(id, field, value) {
+            const ent = bimModel.children.find(c => c.userData.id === id);
+            if(ent) {
+                ent.userData[field] = value;
+                updateTree(); // To refresh name if changed
+                logActivity(`Updated ${field} for ${id}`, 'pencil');
+            }
+        }
+
+        function triggerImport() { document.getElementById('file-input').click(); }
+        function handleFileSelect(e) {
+            Array.from(e.target.files).forEach(file => {
+                const reader = new FileReader(); log(`INGESTING: ${file.name}...`, "upload");
+                reader.onload = (ev) => { 
+                    if (file.name.toLowerCase().endsWith('.obj')) parseOBJ(ev.target.result, file.name); 
+                    else if (file.name.toLowerCase().endsWith('.ifc')) parseIFC(ev.target.result, file.name);
+                };
+                reader.readAsText(file);
+            });
+            e.target.value = ''; 
+        }
+        function parseOBJ(data, filename) {
+            const loader = new THREE.OBJLoader();
+            try {
+                const obj = loader.parse(data);
+                const bbox = new THREE.Box3().setFromObject(obj); const center = new THREE.Vector3(); bbox.getCenter(center);
+                obj.position.sub(center); obj.position.y += 25; 
+                obj.userData = { 
+                    id: 'OBJ_'+Date.now(), name: filename, type: 'Imported_Mesh', layer: 'Imports', visible: true,
+                    material: 'Generic Mesh', cost: '0.00', comments: 'Imported via Drag-n-Drop'
+                };
+                obj.traverse(c => { if (c.isMesh) c.material = new THREE.MeshStandardMaterial({ 
+                    color: 0xcbd5e1, // Light Steel
+                    clippingPlanes: [globalSectionPlane, boreholePlane] 
+                }); });
+                bimModel.add(obj); pushAction({ type: 'ADD', target: obj }); updateTree(); log(`SUCCESS: OBJ ${filename} online.`, "check-circle-2");
+            } catch (err) { log("FAIL: Reconstruction error.", "alert-triangle"); }
+        }
+        function parseIFC(data, filename) { log("IFC geometry import unsupported; use OBJ for visual reference.", "alert-triangle"); }
+
+        function toggleGrid() { if(gridHelper) gridHelper.visible = !gridHelper.visible; document.getElementById('btn-grid').classList.toggle('active'); }
+        function toggleSection() { sectionActive = !sectionActive; document.getElementById('btn-section').classList.toggle('active'); if(globalSectionPlane) globalSectionPlane.constant = sectionActive ? 0 : 10000; }
+        function toggleXray() { xrayActive = !xrayActive; document.getElementById('btn-xray').classList.toggle('active'); if(bimModel) bimModel.children.forEach(m => { m.traverse(node => { if(node.isMesh) { node.material.transparent = xrayActive; node.material.opacity = xrayActive ? 0.35 : 1.0; node.material.wireframe = xrayActive; } }); }); }
+
+        function toggleVisibility(id, e) {
+            e.stopPropagation();
+            const c = bimModel.children.find(x => x.userData.id === id);
+            if(c) {
+                c.visible = !c.visible;
+                updateTree();
+            }
+        }
+
+        function deleteEntity(id, e) {
+            e.stopPropagation();
+            const c = bimModel.children.find(x => x.userData.id === id);
+            if(c) {
+                pushAction({ type: 'DELETE', target: c });
+                bimModel.remove(c);
+                updateTree();
+                if(selectedEntityId === id) document.getElementById('property-panel').innerHTML = '<div class="text-center text-stone-400 italic text-[10px] mt-10">Select an object to enter solid-state data.</div>';
+                logActivity(`Deleted: ${c.userData.name}`, "trash-2");
+            }
+        }
+
+        function clearEntities() {
+            bimModel.clear(); updateTree();
+            const propPanel = document.getElementById('property-panel'); if(propPanel) propPanel.innerHTML = '<div class="text-center text-stone-400 italic text-[10px] mt-10">Select an object to enter solid-state data.</div>';
+            log("Project domain purged.", "trash-2");
+        }
+
+        function log(m, icon = "info") {
+            const l = document.getElementById('log'); if(!l) return;
+            const d = document.createElement('div'); d.className = "flex items-start border-b border-stone-300 pb-3 transition-all";
+            d.innerHTML = `<i data-lucide="${icon}" class="w-4 h-4 mr-3 text-stone-500"></i><span class="text-[11px] leading-snug text-stone-600">${m}</span>`;
+            l.prepend(d); if (typeof lucide !== 'undefined') lucide.createIcons();
+        }
+
+        function setupHandlers() {
+            window.addEventListener('resize', () => {
+                if(cameraPersp && renderer) { 
+                    cameraPersp.aspect = window.innerWidth/window.innerHeight; cameraPersp.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); 
+                    const aspect = window.innerWidth/window.innerHeight; const s = 1000;
+                    if(cameraOrtho) { cameraOrtho.left = -s*aspect/2; cameraOrtho.right = s*aspect/2; cameraOrtho.top = s/2; cameraOrtho.bottom = -s/2; cameraOrtho.updateProjectionMatrix(); }
+                }
+            });
+            const canvContainer = document.getElementById('canvas-container');
+            if(canvContainer) {
+                // Raycasting setup
+                const raycaster = new THREE.Raycaster();
+                const mouse = new THREE.Vector2();
+
+                canvContainer.addEventListener('mousemove', (e) => {
+                    const rect = canvContainer.getBoundingClientRect();
+                    mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+                    mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+                    const coordEl = document.getElementById('coord-display');
+                    if(coordEl) coordEl.innerText = `LOCAL_REF: [${(mouse.x*800).toFixed(2)}, ${(mouse.y*800).toFixed(2)}, 0.00]`;
+                });
+                canvContainer.addEventListener('mousedown', (e) => {
+                    if(!currentCamera) return;
+                    // Recalculate mouse pos for raycaster inside click
+                    const rect = canvContainer.getBoundingClientRect();
+                    mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+                    mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+                    raycaster.setFromCamera(mouse, currentCamera); 
+                    const hits = raycaster.intersectObjects(bimModel.children, true);
+                    if(hits.length > 0) { 
+                        let t = hits[0].object; while(t && !t.userData.id && t.parent) t = t.parent; 
+                        if(t && t.userData.id) inspectElement(t.userData); 
+                    }
+                });
+            }
+        }
+
+        window.onload = init;
+        window.triggerImport = () => { const input = document.getElementById('file-input'); if(input) input.click(); };
+    </script>
+</body>
+</html>

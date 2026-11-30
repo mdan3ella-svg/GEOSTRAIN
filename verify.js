@@ -1,0 +1,2 @@
+function verify(){let rows=[];for(let n of [1,2,4,8,16,32]){let nodes=Array.from({length:n+1},(_,i)=>({x:2*i/n,y:0,fx:i===n?100:0,fy:0,rx:i===0,ry:true})),members=Array.from({length:n},(_,i)=>({a:i,b:i+1,E:200,A:2000,fy:250}));let r=solve({nodes,members});rows.push({n,displacement:r.maxDisp,stress:r.results[0].stress,error:Math.abs(r.maxDisp-.5)/.5,residual:r.residual})}return rows}
+if(typeof module!=='undefined'){const {solve}=require('./solver');global.solve=solve;module.exports={verify};if(require.main===module)console.log(verify())}
